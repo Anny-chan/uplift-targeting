@@ -1,0 +1,65 @@
+{
+ "status": "warn",
+ "checks": [
+  {
+   "name": "Columns",
+   "status": "ok",
+   "detail": "12 features (f0 to f11), treatment, visit, conversion, exposure"
+  },
+  {
+   "name": "Number of users",
+   "status": "ok",
+   "detail": "13,979,592"
+  },
+  {
+   "name": "No missing values",
+   "status": "ok",
+   "detail": "every feature is a finite number for every user"
+  },
+  {
+   "name": "Flags are 0 or 1",
+   "status": "ok",
+   "detail": "treatment, visit, conversion and exposure"
+  },
+  {
+   "name": "Share who could get the ad",
+   "status": "ok",
+   "detail": "0.850 (Criteo's page says about 0.85)"
+  },
+  {
+   "name": "Average visit rate",
+   "status": "ok",
+   "detail": "0.0470 (Criteo's page says about 0.047)"
+  },
+  {
+   "name": "Average conversion rate",
+   "status": "ok",
+   "detail": "0.0029 (Criteo's page says about 0.0029)"
+  },
+  {
+   "name": "Ad group and control group look alike",
+   "status": "warn",
+   "detail": "largest differences between the two groups: f3 0.049, f6 0.040, f5 0.031. Below 0.02 counts as alike; 0.1 or more means the groups were not chosen at random."
+  },
+  {
+   "name": "Share who could get the ad, across f3",
+   "status": "info",
+   "detail": "users sorted by f3 and cut into 2 groups (equal values stay together), lowest to highest: 0.867, 0.848"
+  },
+  {
+   "name": "Can the features tell who could get the ad?",
+   "status": "info",
+   "detail": "score 0.505 on 500,000 users. 0.5 means no better than a coin flip, which is what a fair experiment gives; the further above 0.5, the less the groups look random."
+  },
+  {
+   "name": "Exposure only where the ad was allowed",
+   "status": "ok",
+   "detail": "no user in the control group is marked as exposed"
+  },
+  {
+   "name": "Buyers who did not visit",
+   "status": "info",
+   "detail": "0 of 40,774 buyers have visit = 0"
+  }
+ ]
+}
