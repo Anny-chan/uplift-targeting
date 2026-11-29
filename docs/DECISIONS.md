@@ -86,6 +86,7 @@ been changed.
 | Date | What changed | Why | Did it change a result? |
 |---|---|---|---|
 | 29 Nov 2026 | The download fetches Criteo's copy of the file on Hugging Face first and keeps the address from Criteo's page as a fallback | The address on Criteo's page no longer resolves. The first 1-million-user pipeline check stopped there, before any model had run | No. No setting changed and no number had been produced |
+| 29 Nov 2026 | Three descriptive lines added to the data checks: the three biggest feature gaps (not only one), the share who could get the ad across the values of the most unequal feature, and how well the 12 features together can guess who got the ad | The balance check gave a warning on the real data (largest gap 0.04, on f3; the "not random" line is 0.1). Anyone reading the page should be able to see how big that gap is | No. No threshold was added and nothing changes which methods run or how they are scored |
 
 ## 3. "Could see the ad", not "saw the ad" (29 Nov 2026)
 

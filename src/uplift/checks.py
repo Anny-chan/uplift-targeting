@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import roc_auc_score
 
 from .data import AFTER_THE_AD, OUTCOMES, TREATMENT, feature_columns
 
@@ -40,6 +42,78 @@ class Check:
 def overall(checks: list[Check]) -> str:
     statuses = {c.status for c in checks}
     return "fail" if "fail" in statuses else "warn" if "warn" in statuses else "ok"
+
+
+def group_gaps(df: pd.DataFrame, features: list[str], t: np.ndarray) -> list[tuple[str, float]]:
+    """Each feature's standardized difference between ad group and control, biggest first."""
+    if t.all() or not t.any():
+        return []
+    gaps = []
+    for c in features:
+        x = df[c].to_numpy()
+        a, b = x[t].astype(np.float64), x[~t].astype(np.float64)
+        spread = np.sqrt((a.var() + b.var()) / 2)
+        gaps.append((c, float(abs(a.mean() - b.mean()) / spread) if spread > 0 else 0.0))
+    return sorted(gaps, key=lambda g: -g[1])
+
+
+def ad_share_by_value(df: pd.DataFrame, name: str, t: np.ndarray) -> Check:
+    """In a fair experiment the share of users who could get the ad is the same for every value of
+    every feature. Here it is shown for the most unequal feature: for each of its values when it
+    has few, otherwise for each tenth of the users sorted by it."""
+    title = f"Share who could get the ad, across {name}"
+    x = df[name].to_numpy()
+    values = np.unique(x)
+    if len(values) <= 10:
+        codes = np.searchsorted(values, x)
+        labels = [f"{v:.4g}" for v in values]
+    else:
+        edges = np.unique(np.quantile(x, np.linspace(0, 1, 11)))
+        codes = np.clip(np.searchsorted(edges, x, side="right") - 1, 0, len(edges) - 2)
+        labels = [f"tenth {i + 1}" for i in range(len(edges) - 1)]
+    users = np.bincount(codes, minlength=len(labels))
+    shares = np.bincount(codes, weights=t.astype(np.float64), minlength=len(labels)) / np.maximum(
+        users, 1
+    )
+    if len(values) <= 10:
+        text = "for each value of the feature: " + ", ".join(
+            f"{lab} {s:.3f}" for lab, s in zip(labels, shares, strict=True)
+        )
+    else:
+        text = "for each tenth of the users, lowest to highest: " + ", ".join(
+            f"{s:.3f}" for s in shares
+        )
+    return Check(title, "info", text)
+
+
+def guess_the_group(
+    df: pd.DataFrame, features: list[str], t: np.ndarray, *, max_rows: int = 500_000, seed: int = 0
+) -> Check:
+    """Can a model tell, from the features alone, who was allowed to get the ad?
+
+    In a fair experiment it cannot: the score (AUC) is 0.5, as with a coin flip. Each user is
+    scored by a model that never saw that user (two halves, each scoring the other).
+    """
+    title = "Can the features tell who could get the ad?"
+    if t.sum() < 100 or (~t).sum() < 100:
+        return Check(title, "info", "not enough users in one of the groups to try")
+    rng = np.random.default_rng(seed)
+    take = np.sort(rng.choice(len(df), size=min(len(df), max_rows), replace=False))
+    x, y = df[features].to_numpy()[take], t[take]
+    half = rng.random(len(take)) < 0.5
+    chance = np.empty(len(take))
+    for fit, score in ((half, ~half), (~half, half)):
+        model = HistGradientBoostingClassifier(
+            max_iter=60, learning_rate=0.1, early_stopping=False, random_state=seed
+        )
+        chance[score] = model.fit(x[fit], y[fit]).predict_proba(x[score])[:, 1]
+    auc = float(roc_auc_score(y, chance))
+    return Check(
+        title,
+        "info",
+        f"score {auc:.3f} on {len(take):,} users. 0.5 means no better than a coin flip, which is "
+        "what a fair experiment gives; the further above 0.5, the less the groups look random.",
+    )
 
 
 def run(df: pd.DataFrame, *, expected_rows: int | None = None, sample: bool = False) -> list[Check]:
@@ -107,16 +181,8 @@ def run(df: pd.DataFrame, *, expected_rows: int | None = None, sample: bool = Fa
         )
 
     # Randomization check: how different are treated and control users before anything happened?
-    worst_name, worst = "", 0.0
-    for c in features:
-        x = df[c].to_numpy()
-        a, b = x[t].astype(np.float64), x[~t].astype(np.float64)
-        if len(a) == 0 or len(b) == 0:
-            break
-        spread = np.sqrt((a.var() + b.var()) / 2)
-        smd = abs(a.mean() - b.mean()) / spread if spread > 0 else 0.0
-        if smd > worst:
-            worst_name, worst = c, float(smd)
+    gaps = group_gaps(df, features, t)
+    worst_name, worst = gaps[0] if gaps else ("", 0.0)
     if t.all() or not t.any():
         checks.append(
             Check("Ad group and control group look alike", "fail", "one of the two groups is empty")
@@ -128,13 +194,16 @@ def run(df: pd.DataFrame, *, expected_rows: int | None = None, sample: bool = Fa
         noise = float(np.sqrt(1 / t.sum() + 1 / (~t).sum()))
         alike, apart = max(BALANCE_OK, 4 * noise), max(BALANCE_FAIL, 6 * noise)
         status = "ok" if worst < alike else "warn" if worst < apart else "fail"
+        biggest = ", ".join(f"{name} {gap:.3f}" for name, gap in gaps[:3])
         detail = (
-            f"largest difference between the two groups: {worst:.4f} "
-            f"(on {worst_name or 'no feature'}). "
+            f"largest differences between the two groups: {biggest}. "
             f"Below {alike:.3g} counts as alike; {apart:.3g} or more means the groups were not "
             "chosen at random."
         )
         checks.append(Check("Ad group and control group look alike", status, detail))
+        # Two more lines that only describe, so a reader can judge how much a gap matters.
+        checks.append(ad_share_by_value(df, worst_name, t))
+        checks.append(guess_the_group(df, features, t))
 
     exposure = df[AFTER_THE_AD[0]].to_numpy() == 1
     leak = int((exposure & ~t).sum())
