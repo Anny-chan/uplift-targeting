@@ -176,3 +176,54 @@ def test_the_made_up_world_has_the_four_kinds_of_people():
     assert (truth.tau > 0.05).mean() > 0.05  # persuadables exist
     assert (truth.tau < -0.01).mean() > 0.05  # sleeping dogs exist
     assert (abs(truth.tau) < 0.005).mean() > 0.05  # and plenty for whom the ad changes nothing
+
+
+def test_weights_of_one_change_nothing(world):
+    df, _ = world
+    t, y = df["treatment"].to_numpy(), df["visit"].to_numpy()
+    score = {"s": np.random.default_rng(0).standard_normal(len(df))}
+    kwargs = {"ks": (0.2,), "bootstrap": 5, "seed": 1}
+    plain = metrics.evaluate(score, t, y, **kwargs)
+    ones = metrics.evaluate(score, t, y, weights=np.ones(len(df)), **kwargs)
+    assert plain["methods"]["s"]["qini"] == ones["methods"]["s"]["qini"]
+    assert np.array_equal(plain["random"]["value"], ones["random"]["value"])
+
+
+def test_a_user_with_weight_zero_is_left_out():
+    """Whatever happened to a user who counts for nothing must not move any number."""
+    rng = np.random.default_rng(3)
+    n = 4_000
+    t = (rng.random(n) < 0.5).astype(np.int8)
+    y = (rng.random(n) < 0.1 + 0.05 * t).astype(np.int8)
+    score = {"s": rng.standard_normal(n)}
+    w = np.ones(n)
+    w[: n // 2] = 0.0
+    scrambled = y.copy()
+    scrambled[: n // 2] = rng.integers(0, 2, n // 2)
+    a = metrics.evaluate(score, t, y, ks=(0.2,), bootstrap=5, weights=w)
+    b = metrics.evaluate(score, t, scrambled, ks=(0.2,), bootstrap=5, weights=w)
+    assert a["methods"]["s"]["qini"] == b["methods"]["s"]["qini"]
+    assert np.array_equal(a["random"]["value"], b["random"]["value"])
+
+
+def test_counting_every_user_twice_changes_no_rate_or_score(world):
+    df, _ = world
+    t, y = df["treatment"].to_numpy(), df["visit"].to_numpy()
+    score = {"s": np.random.default_rng(0).standard_normal(len(df))}
+    once = metrics.evaluate(score, t, y, ks=(0.2,))
+    twice = metrics.evaluate(score, t, y, ks=(0.2,), weights=np.full(len(df), 2.0))
+    assert twice["methods"]["s"]["qini"]["value"] == pytest.approx(
+        once["methods"]["s"]["qini"]["value"], rel=1e-9
+    )
+    assert twice["random"]["value"] == pytest.approx(once["random"]["value"], rel=1e-9)
+
+
+def test_bad_weights_are_refused(world):
+    df, _ = world
+    t, y = df["treatment"].to_numpy()[:2_000], df["visit"].to_numpy()[:2_000]
+    score = {"s": np.arange(2_000.0)}
+    for bad in (np.ones(5), -np.ones(2_000), np.full(2_000, np.nan)):
+        with pytest.raises(ValueError, match="weights"):
+            metrics.evaluate(score, t, y, ks=(0.2,), weights=bad)
+    with pytest.raises(ValueError, match="shuffled-flag"):
+        metrics.evaluate(score, t, y, ks=(0.2,), weights=np.ones(2_000), placebo=2)

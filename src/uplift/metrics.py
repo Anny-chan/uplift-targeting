@@ -178,25 +178,42 @@ def evaluate(
     bootstrap: int = 0,
     placebo: int = 0,
     seed: int = 0,
+    weights: np.ndarray | None = None,
 ) -> dict:
     """Measure every method's ranking on one group of users.
 
     ``scores`` maps a method name to one score per user. ``t`` is the ad flag, ``y`` the outcome.
     With ``bootstrap`` > 0 every number gets a 95% range. With ``placebo`` > 0 the ad flag is also
     shuffled that many times: a fair measure must find nothing then.
+
+    ``weights`` (one per user) makes some users count more than others, for example to even out a
+    small gap between the ad group and the control group (see ``weighting``). Weights that are
+    all 1 change nothing. They are tied to the real ad flags, so they cannot be combined with the
+    shuffled-flag check.
     """
     t = np.asarray(t)
     n = len(t)
     if any(len(s) != n for s in scores.values()) or len(y) != n:
         raise ValueError("scores, ad flags and outcomes must all have one entry per user")
+    if weights is not None:
+        weights = np.asarray(weights, dtype=np.float64)
+        if weights.shape != (n,) or not np.isfinite(weights).all() or (weights < 0).any():
+            raise ValueError("weights must be one finite, non-negative number per user")
+        if placebo:
+            raise ValueError("the shuffled-flag check needs the real, unweighted users")
     ranked = {m: Ranked(rank(s, seed), t, y) for m, s in scores.items()}
-    observed = {m: observe(r.counts(), ks) for m, r in ranked.items()}
+    observed = {
+        m: observe(r.counts(None if weights is None else weights[r.order]), ks)
+        for m, r in ranked.items()
+    }
 
     redraws: dict[str, list[Observed]] = {m: [] for m in ranked}
     for b in range(bootstrap):
-        weights = np.random.default_rng([seed, 17, b]).poisson(1.0, n).astype(np.float64)
+        draw = np.random.default_rng([seed, 17, b]).poisson(1.0, n).astype(np.float64)
+        if weights is not None:
+            draw = draw * weights
         for m, r in ranked.items():
-            redraws[m].append(observe(r.counts(weights[r.order]), ks))
+            redraws[m].append(observe(r.counts(draw[r.order]), ks))
 
     shuffled: dict[str, list[float]] = {m: [] for m in ranked}
     for s in range(placebo):

@@ -89,11 +89,21 @@ What the ranges do **not** cover: the randomness inside the model training, and 
 
 To check that the scoring itself is not fooled, the ad flags are shuffled among the test users, 20 times. After shuffling, the ad did nothing to anyone, by construction. A fair scoring must then find a Qini score of about 0, even for a ranking that is excellent on the real flags. If the scoring found "skill" in shuffled noise, none of its other results could be believed.
 
+## Are the two groups really alike? The weighted re-check
+
+The whole method rests on one thing: apart from the ad, the two groups are the same kind of people. So before any model is trained, the project checks this in two ways. For each of the 12 features it compares the average of the two groups (in units of the feature's spread). And it asks a model to guess, from the features alone, who was in the ad group. In a perfect experiment the averages match and the guess is no better than a coin flip (a score of 0.5).
+
+In the real file the groups are *almost* alike, not perfectly: a few features differ a little, and the model guesses slightly better than a coin flip. The page shows exactly how much. A small gap like this probably changes little, but "probably" is not a result, so everything is scored a second time with **weights**.
+
+How the weights work: the model's guess says how likely each user was to land in the group they actually landed in. A user in the control group who looks like the typical ad-group user is unusual, so they stand for more people like them, and they count a bit more. A user whose group was the likely one counts a bit less. If the groups were perfectly alike, every weight would be about 1 and nothing would change. A made-up experiment that *is* unfair shows the idea: there the plain comparison nearly doubles the ad's effect, and the weights bring it back to the truth (this is one of the tests).
+
+The weighted scores are a check, not the result. The page says whether the order of the methods and the winner's lead over the shortcut survive the weights. The rule for "survive" was written down before the full run (`docs/DECISIONS.md`, section 14). Weights can only correct for differences the 12 features show, nothing else.
+
 ## Three ways this kind of project goes wrong, and what stops each one
 
 1. **Peeking at the test users.** Models learn on 60% of the users; the winning method is chosen on a separate 20%; the last 20% is scored once. A test fails if any test user reaches a model, and another test proves the alarm works by leaking test users on purpose.
 2. **Using something that is only known after the ad.** The data has an `exposure` column: did the user really see the ad. It depends on who was persuaded, so a model that uses it looks brilliant and is useless. It is never used. A test replaces it with random noise and checks that every number stays exactly the same.
-3. **An experiment that was not random.** Everything above rests on the two groups being alike before the ad. So before any model is trained, the two groups are compared on every feature. If they differ, nothing runs.
+3. **An experiment that was not random.** Everything above rests on the two groups being alike before the ad. So before any model is trained, the two groups are compared on every feature. If they differ a lot, nothing runs. If they differ a little, the page says so and the scores are re-checked with weights (see the section above).
 
 ## Reading the page
 

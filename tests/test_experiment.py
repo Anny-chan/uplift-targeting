@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from uplift import experiment, learners, metrics, report
+from uplift import experiment, learners, metrics, report, weighting
 from uplift.config import Config
 from uplift.data import split_indices
 
@@ -163,11 +163,12 @@ def test_the_winner_is_chosen_on_validation_users_before_any_test_user_is_scored
     result = experiment.run(users, cfg, say=quiet)
 
     sizes = result["meta"]["split"]
-    assert len(calls) == 2 * len(cfg.outcomes)
+    assert len(calls) == 3 * len(cfg.outcomes)
     for i, outcome in enumerate(cfg.outcomes):
-        valid_call, test_call = calls[2 * i], calls[2 * i + 1]  # validation first, then test
+        # validation first, then the test users, then the same test users again with weights
+        valid_call, test_call, weighted_call = calls[3 * i : 3 * i + 3]
         assert valid_call["n"] == sizes["valid"] and valid_call["bootstrap"] == 0
-        assert test_call["n"] == sizes["test"]
+        assert test_call["n"] == weighted_call["n"] == sizes["test"]
         picked = max(cfg.methods, key=lambda m: valid_call["got"]["methods"][m]["qini"]["value"])
         assert result["outcomes"][outcome]["winner"] == picked
 
@@ -226,3 +227,88 @@ def test_a_model_cannot_memorize_users_it_never_trained_on(monkeypatch):
         "qini"
     ]["value"]
     assert leaked > 0.5 and leaked > clean + 0.4
+
+
+@pytest.mark.leakage
+def test_the_weights_are_learned_from_training_users_and_never_see_an_outcome(
+    users, fast_cfg, monkeypatch
+):
+    seen = []
+    real = weighting.propensity_weights
+
+    def spy(x_fit, t_fit, x, t, *, seed=0):
+        seen.append((x_fit.copy(), t_fit.copy(), x.copy(), t.copy()))
+        return real(x_fit, t_fit, x, t, seed=seed)
+
+    monkeypatch.setattr(experiment.weighting, "propensity_weights", spy)
+    cfg = fast_cfg.with_overrides(seeds=(11, 12), bootstrap=0, placebo=0)
+    experiment.run(users, cfg, say=quiet)
+
+    assert len(seen) == 1  # once, for the main seed, and shared by both outcomes
+    parts = split_indices(_strata(users, cfg.outcomes), (cfg.train, cfg.valid, cfg.test), 11)
+    features = users[[f"f{i}" for i in range(12)]].to_numpy(np.float32)
+    x_fit, t_fit, x, t = seen[0]
+    assert np.array_equal(x_fit, features[parts["train"]])
+    assert np.array_equal(t_fit, users["treatment"].to_numpy()[parts["train"]])
+    assert np.array_equal(x, features[parts["test"]])
+    assert np.array_equal(t, users["treatment"].to_numpy()[parts["test"]])
+
+
+def test_the_weighted_recheck_is_in_the_summary(summary, fast_cfg):
+    for outcome in fast_cfg.outcomes:
+        w = summary["outcomes"][outcome]["weighted"]
+        assert set(w["qini"]) == set(fast_cfg.methods)
+        assert isinstance(w["same_order"], bool) and isinstance(w["holds"], bool)
+        # in a fair experiment the weights are about 1, so the average effect hardly moves
+        plain = w["effect_per_1000"]["plain"]["value"]
+        assert w["effect_per_1000"]["weighted"]["value"] == pytest.approx(plain, rel=0.25, abs=1.0)
+        assert w["effect_per_1000"]["weighted"]["lo"] is not None  # it has its own 95% range
+        spread = w["weights"]
+        assert 0 < spread["min"] <= spread["p01"] <= 1.0 <= spread["p99"] <= spread["max"]
+    json.dumps(report.jsonable(summary), allow_nan=False)
+
+
+def _fake(qini, gap=None, lo=None, hi=None, effect=20.0):
+    """Just the parts of metrics.evaluate's answer that `recheck` reads."""
+    methods = {m: {"qini": {"value": q, "lo": None, "hi": None}} for m, q in qini.items()}
+    differences = {}
+    if gap is not None:
+        differences["s_learner_minus_response"] = {"qini": {"value": gap, "lo": lo, "hi": hi}}
+    line = {"value": np.linspace(0, effect, 101), "lo": None, "hi": None}
+    return {"methods": methods, "differences": differences, "random": line}
+
+
+METHODS3 = ["response", "s_learner", "t_learner"]
+
+
+def test_the_recheck_holds_when_the_order_and_the_lead_survive():
+    plain = _fake({"response": 0.1, "s_learner": 0.3, "t_learner": 0.2}, 0.2, 0.1, 0.3)
+    weighted = _fake({"response": 0.12, "s_learner": 0.28, "t_learner": 0.18}, 0.16)
+    got = experiment.recheck(plain, weighted, METHODS3, "s_learner")
+    assert got["same_order"] and got["inside_plain_range"] is True and got["holds"] is True
+    assert got["winner_minus_response"]["value"] == 0.16
+    assert got["effect_per_1000"]["plain"]["value"] == pytest.approx(20.0)
+
+
+def test_the_recheck_fails_when_the_order_changes():
+    plain = _fake({"response": 0.1, "s_learner": 0.3, "t_learner": 0.2}, 0.2, 0.1, 0.3)
+    weighted = _fake({"response": 0.1, "s_learner": 0.2, "t_learner": 0.3}, 0.1)
+    got = experiment.recheck(plain, weighted, METHODS3, "s_learner")
+    assert got["same_order"] is False and got["holds"] is False
+
+
+def test_the_recheck_fails_when_the_lead_leaves_its_range():
+    plain = _fake({"response": 0.1, "s_learner": 0.3, "t_learner": 0.2}, 0.2, 0.1, 0.3)
+    weighted = _fake({"response": 0.05, "s_learner": 0.45, "t_learner": 0.2}, 0.4)
+    got = experiment.recheck(plain, weighted, METHODS3, "s_learner")
+    assert got["same_order"] is True and got["inside_plain_range"] is False
+    assert got["holds"] is False
+
+
+def test_the_recheck_when_the_shortcut_won_only_looks_at_the_order():
+    plain = _fake({"response": 0.3, "s_learner": 0.2, "t_learner": 0.1})
+    same = _fake({"response": 0.35, "s_learner": 0.2, "t_learner": 0.05})
+    swapped = _fake({"response": 0.1, "s_learner": 0.2, "t_learner": 0.3})
+    assert experiment.recheck(plain, same, METHODS3, "response")["holds"] is True
+    got = experiment.recheck(plain, swapped, METHODS3, "response")
+    assert got["inside_plain_range"] is None and got["holds"] is False

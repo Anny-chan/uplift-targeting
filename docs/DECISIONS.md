@@ -72,6 +72,9 @@ measured effect in each tenth of the ranking; the overall average effect of the 
 - *H2.* The shortcut ranks the "sure things" first, so its curve is close to the straight random
   line. I do not know how close, and I will not tune anything to make it so.
 - *H3.* The purchase results are too noisy to separate the three uplift methods from each other.
+- *H4* (added the same day, before the full run, see section 14). A re-check that weights users to
+  even out small gaps between the ad group and the control group does not change the order of the
+  methods.
 
 If these do not hold, the results are published anyway, with this section unchanged.
 
@@ -86,6 +89,7 @@ been changed.
 | Date | What changed | Why | Did it change a result? |
 |---|---|---|---|
 | 29 Nov 2026 | The download fetches Criteo's copy of the file on Hugging Face first and keeps the address from Criteo's page as a fallback | The address on Criteo's page no longer resolves. The first 1-million-user pipeline check stopped there, before any model had run | No. No setting changed and no number had been produced |
+| 29 Nov 2026 | **Added a weighted re-check of the test scores** (section 14), with its rule and H4, written before the full run. The unweighted scores stay the result | The real data's two groups are almost, not perfectly, alike (largest gap 0.04 on f3), and the scoring compares them directly | No. It only adds a second set of numbers next to the unweighted ones |
 | 29 Nov 2026 | Three descriptive lines added to the data checks: the three biggest feature gaps (not only one), the share who could get the ad across the values of the most unequal feature, and how well the 12 features together can guess who got the ad | The balance check gave a warning on the real data (largest gap 0.04, on f3; the "not random" line is 0.1). Anyone reading the page should be able to see how big that gap is | No. No threshold was added and nothing changes which methods run or how they are scored |
 
 ## 3. "Could see the ad", not "saw the ad" (29 Nov 2026)
@@ -201,7 +205,57 @@ one button, and the numbers in `reports/` come from a visible log, not from a la
 else (all the tests, the demo, the page) was built and checked on made-up data first, where the true
 answer is known.
 
-## 14. Things I would do with more time
+## 14. The two groups are almost, not perfectly, alike: a weighted re-check (29 Nov 2026, before the full run)
+
+**What the first real check showed.** The 1-million-user pipeline check (a random sample of the real
+file, run to test the plumbing) gave a *warning* on the randomization check, not a failure. Three
+features differed a little between the group that could see the ad and the control group: f3 by
+0.042, f6 by 0.035 and f5 by 0.026 (units of the feature's spread; the "alike" line is 0.02 and the
+"not random" line is 0.1). The share of users in the ad group was 0.865 in one part of f3's range and
+0.848 in the other, against 0.85 overall. A model that tries to guess, from all 12 features, who was
+in the ad group scored 0.505 (0.5 is a coin flip). So the split is almost, but not perfectly,
+random with respect to the features. The most likely reason is that the file pools several tests
+whose shares of control users differ a little, but the file does not say, so this is a guess.
+
+**Why it matters.** The scoring compares the ad group with the control group inside each slice of
+the ranking. If the two groups are mixed a little differently, part of what looks like the ad's
+effect is a difference in who is in each group. Made-up experiments with a strong version of this
+show the plain comparison can be far off (it nearly doubled the effect), so a small version deserves a
+check even if it is probably harmless.
+
+**What is not changed.** The unweighted scores, chosen and fixed in section 2, stay the result. The
+winner is still chosen on the validation users. Nothing about the methods, the split, the seeds or the
+settings changes.
+
+**What is added: a weighted re-check, on the test users of the main seed only.**
+
+1. A model (`HistGradientBoosting`, 60 trees, learning rate 0.1, not tuned) learns from the *train*
+   users alone to guess each user's chance of being in the ad group from the 12 features. It never
+   sees an outcome.
+2. Each test user gets a weight. A user in the ad group gets `share / chance`; a user in the control
+   group gets `(1 - share) / (1 - chance)`, where `share` is the overall ad-group share (about 0.85).
+   The guess is kept between 0.01 and 0.99 so no weight can explode. If the split were perfect, every
+   weight would be about 1 and nothing would change.
+3. The same rankings are scored again with the weights, with the same 500 bootstrap redraws (the
+   weights are part of each redraw).
+
+**The rule, fixed now.** The conclusions *hold* if (a) the methods come out in the same order of
+Qini score on the test users, and (b) the winner's Qini lead over the shortcut stays inside the 95%
+range it has without weights. If either fails, the page says the conclusions do not fully hold, and
+the unweighted numbers are still shown as the result.
+
+- *H4.* The weighted re-check will hold. The guesser's score of 0.505 says the groups are close to
+  alike. I will not change any setting to make this come out.
+
+**What this cannot do.** Weights correct only for differences the 12 features show. A difference in
+something the features do not capture would stay. The features are anonymized, so there is no way
+to look further.
+
+**A fix to the check's wording** (same day). When a feature has a few very common values, the
+"share who could get the ad" line has fewer than ten groups; its wording now says how many groups
+there are instead of "tenths".
+
+## 15. Things I would do with more time
 
 - Per-advertiser breakdowns (the file does not carry an advertiser column, so this needs another source).
 - A causal forest and a neural uplift model as further methods.

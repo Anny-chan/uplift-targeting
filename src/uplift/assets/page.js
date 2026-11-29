@@ -419,25 +419,52 @@
     const words = { ok: "OK", warn: "Look", fail: "Failed", info: "Info" };
     const health = META.health || { checks: [] };
     $("#checks-list").replaceChildren(h("ul", { class: "checks" }, ...health.checks.map((c) =>
-      h("li", {}, h("span", { class: `badge ${c.status}`, text: words[c.status] || c.status }), h("span", {}, h("b", { text: `${c.name}. ` }), c.detail)))));
+      h("li", {}, h("span", { class: `badge ${c.status}`, text: words[c.status] || c.status }), h("span", {}, h("b", { text: /[.?!]$/.test(c.name) ? `${c.name} ` : `${c.name}. ` }), c.detail)))));
 
     const o = cur();
     const rob = o.robustness;
-    const holder = $("#robust");
-    if (rob.seeds.length < 2) { holder.replaceChildren(); return; }
-    holder.replaceChildren(
-      h("p", { class: "note", text: `The whole experiment was repeated with ${rob.seeds.length} different random cuts of the users (seeds ${rob.seeds.join(", ")}). The Qini score on the test users for each cut:` }),
-      h("div", { class: "scroll" }, h("table", {},
-        h("thead", {}, h("tr", {}, h("th", { text: "Method" }), ...rob.seeds.map((sd) => h("th", { text: `Seed ${sd}` })))),
-        h("tbody", {}, ...METHODS.map((m) => h("tr", {}, h("td", { text: labelOf(m) }), ...rob.qini[m].map((v) => h("td", { text: v == null ? "n/a" : num(v, 3) }))))),
-        h("tfoot", {}, h("tr", {}, h("td", { text: "Winner on validation users" }), ...rob.winners.map((w) => h("td", { text: labelOf(w) })))))));
+    const parts = [];
+    const note = weightedNote(o);
+    if (note) parts.push(h("p", { class: "note" }, h("b", { text: "Re-check with weights. " }), note));
+    if (rob.seeds.length >= 2) {
+      parts.push(
+        h("p", { class: "note", text: `The whole experiment was repeated with ${rob.seeds.length} different random cuts of the users (seeds ${rob.seeds.join(", ")}). The Qini score on the test users for each cut:` }),
+        h("div", { class: "scroll" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", { text: "Method" }), ...rob.seeds.map((sd) => h("th", { text: `Seed ${sd}` })))),
+          h("tbody", {}, ...METHODS.map((m) => h("tr", {}, h("td", { text: labelOf(m) }), ...rob.qini[m].map((v) => h("td", { text: v == null ? "n/a" : num(v, 3) }))))),
+          h("tfoot", {}, h("tr", {}, h("td", { text: "Winner on validation users" }), ...rob.winners.map((w) => h("td", { text: labelOf(w) })))))));
+    }
+    $("#robust").replaceChildren(...parts);
+  }
+
+  /* The re-check with weights that even out small gaps between the ad group and the control group. */
+  function weightedNote(o) {
+    const w = o.weighted;
+    if (!w) return null;
+    const eff = w.effect_per_1000;
+    const plainGap = (o.differences || {})[`${o.winner}_minus_response`];
+    const gap = w.winner_minus_response;
+    const balance = ((META.health || { checks: [] }).checks || []).find((c) => c.name === "Ad group and control group look alike");
+    const why = balance && balance.status !== "ok"
+      ? "The two groups were not perfectly alike on every feature (see the checks above), so each test user was also counted with a weight that evens this out"
+      : "As a precaution against small differences between the two groups, each test user was also counted with a weight that evens them out";
+    const bits = [
+      `${why}: a user who was less likely than most to be in their group counts a little more. With the weights, the ad's average effect on the test users is ${signed(eff.weighted.value, 2)} extra ${o.noun} per 1,000 users${eff.weighted.lo != null ? ` (95% range ${signed(eff.weighted.lo, 2)} to ${signed(eff.weighted.hi, 2)})` : ""}, against ${signed(eff.plain.value, 2)} without them.`,
+    ];
+    if (gap && plainGap) bits.push(`The winner, "${labelOf(o.winner)}", is ahead of the shortcut, "${labelOf("response")}", by a Qini score of ${signed(gap.value, 3)} with the weights and ${signed(plainGap.qini.value, 3)} without.`);
+    if (w.weights) bits.push(`For 98% of the test users the weight is between ${num(w.weights.p01, 2)} and ${num(w.weights.p99, 2)} (1 means no change; the extremes are ${num(w.weights.min, 2)} and ${num(w.weights.max, 2)}).`);
+    bits.push(w.same_order ? "The methods come out in the same order." : "The methods come out in a different order.");
+    bits.push(`The rule fixed in advance was: the conclusions hold if the order stays the same and the winner's lead stays inside its original 95% range. Result: they ${w.holds ? "hold" : "do not fully hold"}.`);
+    return bits.join(" ");
   }
 
   function renderLimits() {
     const conv = OUT.conversion;
+    const balance = ((META.health || { checks: [] }).checks || []).find((c) => c.name === "Ad group and control group look alike");
     const items = [
       "Criteo anonymized the 12 features and mixed their values by a random projection. A method can rank people, but nobody can say what a feature means or why a person ranks high.",
       "The data come from several of Criteo's incrementality tests, in which a random part of the audience was kept from seeing ads. The dataset page does not say which advertisers or countries they were, so these results may not carry over to another company, product, country or year.",
+      balance && balance.status !== "ok" ? "The group that could see the ad and the group that could not were not perfectly alike on every feature (see \"What was checked\"). The weights re-check corrects for the differences the 12 features show. It cannot correct for anything they do not show." : null,
       "\"Could see the ad\" is not the same as \"saw the ad\". Everything here compares the group that was allowed to be shown the ad with the group that was held back. That is the fair comparison, because the split was random. Who actually saw the ad was not random.",
       conv ? `Purchases are rare (${num(conv.effect.rate_control * 1000, 1)} per 1,000 people in the group that could not see the ad), so the purchase results are noisier than the visit results.` : null,
       "The prices on this page are yours to set. The data has no costs or revenues.",

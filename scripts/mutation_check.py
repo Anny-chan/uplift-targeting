@@ -107,6 +107,27 @@ MUTATIONS = [
         "tests/test_experiment.py",
     ),
     (
+        "the weight of a control user uses the ad-group chance instead of the control chance",
+        "src/uplift/weighting.py",
+        "(1.0 - share) / (1.0 - chance)",
+        "(1.0 - share) / chance",
+        "tests/test_weighting.py",
+    ),
+    (
+        "the weights are learned from the test users themselves",
+        "src/uplift/experiment.py",
+        "x[train], t[train], x[test], t[test], seed=seed",
+        "x[test], t[test], x[test], t[test], seed=seed",
+        "tests/test_experiment.py",
+    ),
+    (
+        "the re-check says the conclusions hold whatever the weights show",
+        "src/uplift/experiment.py",
+        '"holds": same_order and inside is not False,',
+        '"holds": True,',
+        "tests/test_experiment.py",
+    ),
+    (
         "a 'no answer' is written into the JSON as NaN, which is not valid JSON",
         "src/uplift/report.py",
         'return None if not math.isfinite(value) else float(f"{value:.7g}")',

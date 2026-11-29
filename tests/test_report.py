@@ -78,3 +78,9 @@ def test_the_winner_is_compared_with_the_shortcut_in_the_report(small_summary):
         "Winner minus the shortcut (Likely visitors)"
         not in report.markdown(clean).split("### Purchase")[0]
     )
+
+
+def test_the_weighted_recheck_is_in_the_report(small_summary):
+    text = report.markdown(report.jsonable(small_summary))
+    assert text.count("Re-check with weights that even out small gaps") == 2  # one per outcome
+    assert "methods in the same order: " in text and "conclusions hold: " in text

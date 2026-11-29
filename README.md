@@ -32,8 +32,8 @@ The long version, with a worked example, is in [docs/HOW_IT_WORKS.md](docs/HOW_I
 - **Nothing from after the ad can leak in.** The `exposure` column (whether the user really saw the ad) depends on who was persuaded, so it is never used. A test replaces it with random noise and checks that every number stays exactly the same.
 - **The leak tests are tested too.** One test lets test users leak into training on purpose and checks that the alarm goes off.
 - **The scoring is checked against slow, obvious calculations**, and against made-up worlds where the right answer is known.
-- **Deliberate mistakes are caught.** `python scripts/mutation_check.py` breaks the code on purpose in 13 different ways (wrong sign, swapped weights, test users in training, and so on) and checks that the tests notice. They caught all 13.
-- **The randomization is checked.** Before any model is trained, the group that could see the ad is compared with the group that could not on every feature. If they differ, nothing runs.
+- **Deliberate mistakes are caught.** `python scripts/mutation_check.py` breaks the code on purpose in 16 different ways (wrong sign, swapped weights, test users in training, and so on) and checks that the tests notice. They caught all 16.
+- **The randomization is checked.** Before any model is trained, the group that could see the ad is compared with the group that could not on every feature, and a model tries to guess who was in which group. If they differ a lot, nothing runs. A small gap shows as a warning on the page, and the scores are re-checked with weights that even it out (see [docs/DECISIONS.md](docs/DECISIONS.md), section 14).
 
 ## Run it yourself
 

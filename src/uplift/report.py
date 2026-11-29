@@ -106,6 +106,19 @@ def markdown(summary: dict) -> str:
                 f"Qini score on the test users: {_stat(versus['qini'], '+.3f')}.",
                 "",
             ]
+        w = o.get("weighted")
+        if w:
+            eff, gap = w["effect_per_1000"], w.get("winner_minus_response")
+            lines += [
+                "Re-check with weights that even out small gaps between the ad group and the "
+                f"control group (test users): average effect {_stat(eff['weighted'], '+.2f')} "
+                f"{o['noun']} per 1,000 users, against {_number(eff['plain']['value'], '+.2f')} "
+                "without weights"
+                + (f"; winner minus the shortcut, Qini score {_stat(gap, '+.3f')}" if gap else "")
+                + f"; methods in the same order: {'yes' if w['same_order'] else 'no'}"
+                + f"; conclusions hold: {'yes' if w['holds'] else 'no'}.",
+                "",
+            ]
         lines += [
             "| Method | Qini score | Share of all extra "
             f"{o['noun']} found in the top {show[1] if len(show) > 1 else show[0]} |"

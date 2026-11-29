@@ -13,10 +13,10 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 
 from .data import AFTER_THE_AD, OUTCOMES, TREATMENT, feature_columns
+from .weighting import guesser
 
 # What Criteo's page says about the corrected file (v2): about 85% treated, and these average rates.
 EXPECTED_TREATED_SHARE = 0.85
@@ -80,8 +80,9 @@ def ad_share_by_value(df: pd.DataFrame, name: str, t: np.ndarray) -> Check:
             f"{lab} {s:.3f}" for lab, s in zip(labels, shares, strict=True)
         )
     else:
-        text = "for each tenth of the users, lowest to highest: " + ", ".join(
-            f"{s:.3f}" for s in shares
+        text = (
+            f"users sorted by {name} and cut into {len(labels)} groups (equal values stay "
+            "together), lowest to highest: " + ", ".join(f"{s:.3f}" for s in shares)
         )
     return Check(title, "info", text)
 
@@ -103,10 +104,7 @@ def guess_the_group(
     half = rng.random(len(take)) < 0.5
     chance = np.empty(len(take))
     for fit, score in ((half, ~half), (~half, half)):
-        model = HistGradientBoostingClassifier(
-            max_iter=60, learning_rate=0.1, early_stopping=False, random_state=seed
-        )
-        chance[score] = model.fit(x[fit], y[fit]).predict_proba(x[score])[:, 1]
+        chance[score] = guesser(seed).fit(x[fit], y[fit]).predict_proba(x[score])[:, 1]
     auc = float(roc_auc_score(y, chance))
     return Check(
         title,
