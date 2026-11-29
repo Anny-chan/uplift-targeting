@@ -1,0 +1,200 @@
+# Decisions
+
+Every choice that could change a result, with the reason, in the order I made them. Section 2 is the
+important one: it was written **before the first run on the real data**, and anything that changes
+after that point must be added to the table at the end of the section.
+
+Dates are when the decision was written down.
+
+---
+
+## 1. The question and the data (29 Nov 2026)
+
+**Question.** Can a model find the people an ad actually changes, better than the common shortcut of
+"show it to whoever is most likely to buy"?
+
+**Data.** The Criteo Uplift Modeling Dataset, **version 2.1**: 13,979,592 users from several
+randomized incrementality tests (a random part of the audience was kept from being targeted). Each
+user has 12 anonymized features (`f0` to `f11`), a `treatment` flag (1 = could be shown the ad,
+about 85% of users), and the outcomes `visit`, `conversion` and `exposure`.
+
+**Why this data.** It is large, it is real, and the ad was handed out at random. That is what makes
+"the ad caused this" a fair statement rather than a guess. Most public "marketing" datasets are not
+randomized, so no method can be fairly tested on them.
+
+**Why version 2.1 and not the first version.** Criteo's page has an erratum: the first release was
+biased, because the strength of the ad's effect differed between advertisers. Version 2 is the
+corrected one. The row count of the file (13,979,592) is checked on every run, so a different file
+cannot be used by accident.
+
+## 2. Pre-registration: what was fixed before the first real run (29 Nov 2026)
+
+Everything below is also in [config.toml](../config.toml), and a test checks that the file and the
+defaults in the code agree. The point of writing it down first is that a result I like cannot
+quietly change the settings that produced it.
+
+**Main outcome:** `visit`. **Secondary outcome:** `conversion` (a purchase). Purchases are about 16
+times rarer, so they are noisier; both are reported, and the page shows both.
+
+**Methods (four):** the shortcut (`response`), the one-model method (`s_learner`), the two-model
+method (`t_learner`) and the cross-model method (`x_learner`).
+
+**Building block, the same for all four, no tuning:** scikit-learn `HistGradientBoosting`,
+`max_iter` 200, `learning_rate` 0.1, `max_leaf_nodes` 31, `min_samples_leaf` 500,
+`l2_regularization` 1.0, early stopping after 10 rounds without improvement.
+
+**Split:** users are cut at random into 60% train, 20% valid, 20% test. The cut keeps the same mix of
+treated, control, visitors and buyers in every part, including the rare buyers.
+
+**Seeds:** 2026, 2027, 2028. The first seed gives the main result and the extras (95% ranges,
+shuffled-flag check). The other two repeat the experiment on a different cut to show how much the
+answer moves.
+
+**How the winner is chosen:** the method with the best Qini score on the **valid** users. The test
+users are scored afterwards and are never used to choose anything.
+
+**What is reported:** gain curve at 1% steps; Qini score; extra outcomes per 1,000 users shown the ad
+at the top 5%, 10%, 20%, 30% and 50%; the share of all the ad's effect found in the top k%; the ad's
+measured effect in each tenth of the ranking; the overall average effect of the ad; 95% ranges from
+500 bootstrap redraws; and the shuffled-flag check with 20 shuffles.
+
+**What I expect, written down now so it can be wrong:**
+
+- *H1.* On the test users, the winning uplift method has a higher Qini score than the shortcut on
+  `visit`, and the paired 95% range of the difference is above 0.
+- *H2.* The shortcut ranks the "sure things" first, so its curve is close to the straight random
+  line. I do not know how close, and I will not tune anything to make it so.
+- *H3.* The purchase results are too noisy to separate the three uplift methods from each other.
+
+If these do not hold, the results are published anyway, with this section unchanged.
+
+**Pipeline checks.** The first runs on the real data use a random sample of 1,000,000 users and
+exist only to check that the pipeline works (download, read, run, write, publish). Their numbers are
+not reported anywhere. If a check reveals a bug, I fix the bug and list it below. I do not change a
+setting because of what a sample run shows.
+
+**Changes after the first real run.** Empty until something is changed.
+
+| Date | What changed | Why | Did it change a result? |
+|---|---|---|---|
+| | | | |
+
+## 3. "Could see the ad", not "saw the ad" (29 Nov 2026)
+
+The data has two ad-related columns. `treatment` says whether the user was randomly assigned to the
+group that could be shown the ad. `exposure` says whether the user was actually shown it.
+
+I compare **treatment against control** (an "intent to treat" analysis). `exposure` is decided
+*after* assignment, and by who happened to be reachable and persuadable, so comparing exposed with
+not-exposed users would no longer be a fair, randomized comparison. It also makes any model that
+uses it look far better than it is. `exposure` is therefore never used as a feature or as the ad
+flag, and a test (`pytest -m leakage`) checks that every number stays the same when it is replaced
+by random noise.
+
+The cost is honesty about what the numbers mean: they describe the effect of *being allowed to be
+shown the ad*, which is weaker than the effect of seeing it.
+
+## 4. Features: only `f0` to `f11` (29 Nov 2026)
+
+The model inputs are the 12 feature columns and nothing else. No feature engineering: the features
+are anonymized and randomly projected by Criteo, so any "clever" transformation would be a guess,
+and the comparison between methods is cleaner when they all see the same plain inputs.
+
+## 5. Four methods, one building block, no tuning (29 Nov 2026)
+
+The three uplift methods are the standard "meta-learners". They are easy to explain and a fair
+comparison between them only needs one shared building block. Gradient-boosted trees handle a
+mix of scales and interactions without tuning, and `HistGradientBoosting` is fast enough for 8
+million training rows.
+
+I did not tune hyperparameters. Tuning on the validation users would be allowed, but it multiplies
+the number of runs, and tuning separately per method makes "which method is better" depend on how
+much effort each one got.
+
+**Not done, on purpose:** causal forests and neural uplift models (a good next step, not needed to
+answer the question), and class-weighting tricks for rare purchases (one more setting to defend).
+
+## 6. The two outcomes use the same split (29 Nov 2026)
+
+The split is stratified on the ad flag and *both* outcomes together, so the same users are in train,
+valid and test for visits and for purchases. That way the two outcomes can be compared on the same
+users.
+
+## 7. The scoring: gain curve and Qini score (29 Nov 2026)
+
+For each ranking, the code walks down the list in 1% steps. After the top x% of users, it compares
+the outcome rate of the users who could see the ad with that of the users who could not, and
+multiplies the difference by the number of users. That is the gain curve (see
+[HOW_IT_WORKS.md](HOW_IT_WORKS.md)). The Qini score is the area between the curve and the straight
+line, divided by the ad's total effect.
+
+Ties in the scores are broken at random, with a fixed seed, so the file order cannot help or hurt a
+method.
+
+**Why divide by the total.** It puts every outcome and every sample on one scale. The cost: when the
+ad's total effect is near zero (a small sample, a rare outcome) the ratio is unstable. The 95%
+ranges and the shuffled-flag check make that visible instead of hiding it.
+
+## 8. Uncertainty: a paired Poisson bootstrap (29 Nov 2026)
+
+95% ranges come from 500 redraws of the test users, where every user is counted 0, 1, 2, ... times at
+random (a Poisson(1) weight). This is the fast version of the usual bootstrap and needs no copies of
+the data, which matters with 2.8 million test users. All four methods are scored on the **same**
+redraws, so differences between methods have their own, correctly narrower, ranges.
+
+A test checks that the bootstrap range of the ad's total effect matches the textbook formula for the
+difference of two proportions.
+
+**What this does not cover:** randomness inside the model training, and which users landed in train,
+valid or test. The three seeds show the second one.
+
+## 9. The shuffled-flag check (29 Nov 2026)
+
+The ad flag is shuffled among the test users 20 times. After shuffling, the ad did nothing to anyone,
+so any honest score must be about 0, even for a perfect ranking. The shuffled Qini score is divided
+by the *real* total effect so the two are in the same units.
+
+## 10. The randomization check grows with the sample (29 Nov 2026, before any real run)
+
+Before any model is trained, treated and control users are compared on each feature, as the
+difference of the group averages in units of the feature's spread. The lines are: below 0.02 is
+alike, 0.1 or more is not random.
+
+While testing on made-up data, 80,000 users of a perfectly random experiment gave a difference of
+0.025 on one feature, which is just luck at that size. So the lines now move out when the sample is
+small: "alike" is below the larger of 0.02 and four times the noise expected from chance, and "not
+random" is above the larger of 0.1 and six times that noise. With the real 14 million users the
+lines stay at 0.02 and 0.1, so this changes nothing for the real result.
+
+## 11. What is published, and the licence (29 Nov 2026)
+
+The data is CC BY-NC-SA 4.0 (attribution, non-commercial, share-alike). So:
+
+- The repository holds **no copy of the data**. The code downloads it from Criteo. `data/` is in
+  `.gitignore`.
+- What is published are numbers computed from it (the `reports/` folder and the page). This is a
+  non-commercial portfolio and learning project.
+- The required citation is in the README and in the footer of the page.
+
+## 12. The page makes no outside requests (29 Nov 2026)
+
+The page is one HTML file with the numbers inside it. No fonts, scripts, analytics or images are
+loaded from anywhere else, and it works when opened straight from disk. A test checks that. That
+also means nobody who opens it is tracked.
+
+A page built from made-up users (`python -m uplift demo`) or from a sample run carries a banner that
+says so, so it cannot be mistaken for the real result.
+
+## 13. Why the real run happens in GitHub Actions (29 Nov 2026)
+
+The file is about 300 MB and the full run is heavy. In a GitHub workflow anyone can repeat it with
+one button, and the numbers in `reports/` come from a visible log, not from a laptop. Everything
+else (all the tests, the demo, the page) was built and checked on made-up data first, where the true
+answer is known.
+
+## 14. Things I would do with more time
+
+- Per-advertiser breakdowns (the file does not carry an advertiser column, so this needs another source).
+- A causal forest and a neural uplift model as further methods.
+- A cost model with real costs and revenues, instead of the "points" slider.
+- Calibration of the uplift scores, not only their ranking.

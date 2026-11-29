@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.env
+.DS_Store
+
+# The Criteo file is about 300 MB and is not ours to copy. It is downloaded when needed.
+data/
+# Built by the workflow and deployed to GitHub Pages; not committed.
+site/
+site-demo/
+# Results of quick checks on part of the data. Only the full run is committed (reports/).
+reports-sample/
+# Scratch space for local experiments.
+scratch/

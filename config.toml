@@ -1,0 +1,33 @@
+# Everything that shapes the experiment is written here and committed BEFORE the first run on the
+# real data (see docs/DECISIONS.md, section 2). After that, a change is only allowed when it is
+# listed in DECISIONS.md together with the reason.
+
+[data]
+file = "data/criteo-uplift-v2.1.csv.gz"
+expected_rows = 13979592 # the published size of the file; a different count means a different file
+sample_rows = 0 # 0 = use every row. The workflow sets this for quick checks only
+
+[split]
+# Users are cut at random into three parts. Models learn on "train", the winner is picked on
+# "valid", and "test" is looked at once, at the end.
+train = 0.6
+valid = 0.2
+test = 0.2
+# The whole experiment is repeated with each seed (a different random cut). The first seed gives
+# the main result; the others show how much it moves.
+seeds = [2026, 2027, 2028]
+
+[models]
+outcomes = ["visit", "conversion"] # "visit" is the main outcome; "conversion" is rarer, so noisier
+methods = ["response", "s_learner", "t_learner", "x_learner"]
+max_iter = 200
+learning_rate = 0.1
+max_leaf_nodes = 31
+min_samples_leaf = 500
+l2_regularization = 1.0
+n_iter_no_change = 10
+
+[evaluation]
+ks = [0.05, 0.10, 0.20, 0.30, 0.50] # "if we show the ad to the top 5%, 10%, ..."
+bootstrap = 500 # resamples behind the 95% ranges
+placebo = 20 # times the ad flag is shuffled, to check that the measure finds nothing in pure noise
