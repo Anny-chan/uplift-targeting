@@ -9,6 +9,16 @@ The better question is: **whose behaviour does the ad actually change?** This pr
 
 ## What I found
 
+<!-- SHORT:START -->
+**The short version** (first full run, 29 Nov 2026; every number is in the tables below and on the page):
+
+- **The ad works, a little.** 4.854% of the people who could see it visited the website, against 3.820% of those who could not. That is **+10.34 extra visits per 1,000 users** (95% range +10.06 to +10.63). For purchases it is +1.15 per 1,000 (+1.08 to +1.22).
+- **Visits: a smart method beats the shortcut, but only a little, and only for small audiences.** The Qini score (higher is better) is 0.368 for "One model", the winner, and 0.346 for the shortcut "Likely visitors": a lead of +0.022 (+0.012 to +0.035). If the ad goes only to the top 5% of the audience, the lead is large (95.0 extra visits per 1,000 people shown the ad, against 56.2 for the shortcut). From the top 30% on, it is gone.
+- **Purchases: the shortcut won.** Its Qini score is 0.377, against 0.258, 0.139 and 0.196 for the three uplift methods. Only 0.29% of the users bought anything. I did not test why the uplift methods lose so clearly.
+- **The two groups were not perfectly alike**, so I also scored everything with weights that even this out. The order of the three uplift methods then changes, and the ad's average effect on visits comes out about a quarter lower (+7.80 instead of +10.34 per 1,000). So +10.34 may be too high.
+- **I wrote down four predictions before the run.** One held, one did not, and two held only in part. [docs/DECISIONS.md](docs/DECISIONS.md), section 15, puts each one next to what happened.
+<!-- SHORT:END -->
+
 <!-- RESULTS:START -->
 Full run on the real data, finished 2026-11-29 15:47 UTC. Settings `96eeba1cde32`, data file fingerprint `2716e1bf0fd1`. The page has the charts and every number: https://anny-chan.github.io/uplift-targeting/
 
@@ -103,7 +113,7 @@ python -m uplift run           # the full run on all 14 million users (heavy: se
 python -m uplift site          # builds site/index.html from reports/
 ```
 
-The full run reads all 14 million users, so it is easiest as a button: **Actions → Run the experiment → Run workflow**. It downloads the data, runs everything, saves the numbers in `reports/` and publishes the page.
+The full run reads all 14 million users, so it is easiest as a button: **Actions → Run the experiment → Run workflow**. It downloads the data, runs everything (about 30 minutes on GitHub's free runner), saves the numbers in `reports/` and publishes the page.
 
 ## What this does not tell you
 
@@ -111,6 +121,7 @@ The full run reads all 14 million users, so it is easiest as a button: **Actions
 - The data come from several of Criteo's tests. The dataset page does not say which advertisers or countries, so the results may not carry over to another company, product, country or year.
 - "Could see the ad" is not the same as "saw the ad". Everything compares the group that was allowed to be shown the ad with the group that was held back, which is the fair comparison. Who actually saw the ad was not random.
 - Purchases are rare, so the purchase results are much noisier than the visit results.
+- The ad group and the control group were not perfectly alike on every feature. The weighted re-check corrects only for the differences the 12 features show, and it moves the ad's average effect on visits from +10.34 to +7.80 per 1,000. Which of the two is closer to the truth, the data cannot say.
 - The data has no costs or revenues. The "what is it worth" chart lets you set a price; it does not know one.
 
 ## Where things are

@@ -91,6 +91,7 @@ been changed.
 | 29 Nov 2026 | The download fetches Criteo's copy of the file on Hugging Face first and keeps the address from Criteo's page as a fallback | The address on Criteo's page no longer resolves. The first 1-million-user pipeline check stopped there, before any model had run | No. No setting changed and no number had been produced |
 | 29 Nov 2026 | **Added a weighted re-check of the test scores** (section 14), with its rule and H4, written before the full run. The unweighted scores stay the result | The real data's two groups are almost, not perfectly, alike (largest gap 0.04 on f3), and the scoring compares them directly | No. It only adds a second set of numbers next to the unweighted ones |
 | 29 Nov 2026 | Three descriptive lines added to the data checks: the three biggest feature gaps (not only one), the share who could get the ad across the values of the most unequal feature, and how well the 12 features together can guess who got the ad | The balance check gave a warning on the real data (largest gap 0.04, on f3; the "not random" line is 0.1). Anyone reading the page should be able to see how big that gap is | No. No threshold was added and nothing changes which methods run or how they are scored |
+| 29 Nov 2026 | The run workflow's Pages check now stops with a short, clear message when GitHub Pages is not switched on, instead of a raw error | The first attempt at the full run stopped there (Pages was not switched on yet), before any model had run | No. No number had been produced |
 
 ## 3. "Could see the ad", not "saw the ad" (29 Nov 2026)
 
@@ -255,9 +256,69 @@ to look further.
 "share who could get the ad" line has fewer than ten groups; its wording now says how many groups
 there are instead of "tenths".
 
-## 15. Things I would do with more time
+## 15. The first full run: what I expected and what happened (29 Nov 2026)
+
+**The run.** On GitHub's free runner, from 15:17 to 15:47 UTC on 29 Nov 2026. The code's own timer
+says 1,806 seconds, about half fitting the models and half measuring them. It read 13,979,592 users,
+the number Criteo publishes, from a file whose fingerprint (sha256) starts with `2716e1bf0fd1`. The
+settings were the ones fixed in section 2 (`96eeba1cde32`), and the test group had 2,795,918 users.
+Nothing was changed after any result was seen. Every fix listed in the table in section 2 was made
+before this run.
+
+**What I wrote down in section 2, and what happened.**
+
+| | What I wrote | What happened | Verdict |
+|---|---|---|---|
+| H1 | On visits the winning uplift method beats the shortcut, and the paired 95% range of the difference is above 0 | One model won on the validation users in all three seeds. Its Qini score minus the shortcut's: +0.022 (+0.012 to +0.035) | Held |
+| H2 | The shortcut's curve is close to the random line | It is not close. The shortcut's Qini score is 0.346 on visits and 0.377 on purchases, against 0 for random order. On visits its top 20% holds 73% of all the extra visits (random order: 20%) | Did not hold |
+| H3 | The purchase results are too noisy to separate the three uplift methods from each other | Only in part. One model beat two models by +0.119 (+0.044 to +0.204); cross models could not be separated from either. All three were clearly worse than the shortcut | Held only in part |
+| H4 | The weighted re-check does not change the order of the methods | Purchases: same order. Visits: the three uplift methods swapped places (two models, one model, cross models before the weights; one model, cross models, two models after). The shortcut was last both times | Held for purchases, not for visits |
+
+By the rule fixed in section 14, the conclusions on visits "do not fully hold", and the page says so.
+The unweighted numbers are still the result.
+
+**What the numbers say, in plain words.**
+
+1. *The ad works, a little.* +10.34 extra visits per 1,000 users (95% range +10.06 to +10.63) and
+   +1.15 extra purchases per 1,000 (+1.08 to +1.22).
+2. *On visits, an uplift method beats the shortcut only for small audiences.* One model minus the
+   shortcut, in extra visits per 1,000 people shown the ad: +38.8 (+30.8 to +46.6) at the top 5% of
+   the audience, +17.2 (+13.7 to +21.5) at 10%, +1.4 (+0.2 to +2.8) at 20% and -0.2 (-0.8 to +0.4)
+   at 30%. From the top 30% on, the two cannot be told apart.
+3. *The three uplift methods cannot be told apart on visits* (every paired range between them
+   includes 0). The two-model method is the least steady: in seeds 2027 and 2028 its test Qini score
+   (0.343 and 0.332) is below the shortcut's (0.349 and 0.350). One model and cross models beat the
+   shortcut in all three seeds.
+4. *On purchases the shortcut wins by a lot.* Qini score, difference to the shortcut: one model
+   -0.119 (-0.170 to -0.060), two models -0.239 (-0.290 to -0.182), cross models -0.181 (-0.243 to
+   -0.123). Only 40,774 of 13,979,592 users bought (0.29%), and every buyer also visited. I did not
+   test why. My guess: with so few buyers, estimating the *difference* between two tiny rates is much
+   noisier than estimating one rate, and the people most likely to buy are probably also the ones the
+   ad can change most.
+5. *The two groups were not perfectly alike, and it matters.* The biggest differences are f3 0.049,
+   f6 0.040 and f5 0.031, and all 12 features together guess who could see the ad with a score of
+   0.505 (0.5 is a coin flip). With weights that even this out, the ad's average effect on the test
+   users is +7.80 (+7.16 to +8.51) extra visits per 1,000 instead of +10.34 (+9.75 to +11.01): about
+   a quarter lower, and the two ranges do not overlap. If the weights are right, the plain comparison
+   overstates the ad's effect on visits. For purchases the same re-check gives +1.00 (+0.81 to +1.16)
+   instead of +1.15 (+0.98 to +1.30). The ranking conclusion on visits survives: the winner's lead
+   over the shortcut is +0.023 with weights and +0.022 without. The weights are between 0.95 and 1.03
+   for 98% of the test users; the extremes are 0.48 and 10.07. I did not look at which users carry
+   the biggest weights.
+
+**What I did not do.** I did not change any setting, and I did not dig further into the drop from
++10.34 to +7.80, because that would be a new analysis made after seeing the result. If I do it later
+it goes in this section and is called exploratory.
+
+## 16. Things I would do with more time
 
 - Per-advertiser breakdowns (the file does not carry an advertiser column, so this needs another source).
 - A causal forest and a neural uplift model as further methods.
 - A cost model with real costs and revenues, instead of the "points" slider.
 - Calibration of the uplift scores, not only their ranking.
+- Find out where the drop from +10.34 to +7.80 comes from: which users carry the biggest weights,
+  and whether f3 marks different tests. Then try another way of guessing each user's chance of being
+  in the ad group (a plain logistic regression, say) and see whether the weighted effect stays near
+  +7.80. This is exploratory and would be reported as such in section 15.
+- Find out why the uplift methods lose to the shortcut on purchases (too few buyers, or something
+  about the building block).
