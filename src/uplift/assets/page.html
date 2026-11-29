@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who should get the offer?</title>
+<meta name="description" content="Finding the people an ad actually changes, tested on a real randomized ad experiment with 14 million users.">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="banner" class="banner" role="note" hidden></div>
+
+<header class="site-head">
+  <a id="repo-link" class="home" href="#">uplift-targeting</a>
+  <a class="skip" href="#main">Skip to the page</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <h1>Who should get the offer?</h1>
+    <p class="lede">Some people are worth showing an ad because the ad changes what they do. Others would have come anyway, so the ad is wasted on them. This page tests whether a model can tell the two apart. The test is a real experiment: one random group of people could see the ads, and another random group could not.</p>
+
+    <div class="instrument" id="instrument">
+      <fieldset class="switch" id="outcome-switch">
+        <legend>Count</legend>
+      </fieldset>
+
+      <p class="ask">
+        <label for="share">Show the ad to the top <output id="share-out" for="share">20%</output> of the audience</label>,
+        <span id="who"></span>
+      </p>
+      <input id="share" type="range" min="1" max="100" step="1" value="20" aria-describedby="share-help">
+
+      <div class="strip-box">
+        <div class="strip" id="strip" role="group" aria-label="The ad's measured effect in each tenth of the audience"></div>
+        <div class="veil" id="veil" aria-hidden="true"></div>
+        <div class="cut" id="cut" aria-hidden="true"></div>
+      </div>
+      <div class="strip-axis" aria-hidden="true"><span>People the method puts first</span><span>People it puts last</span></div>
+
+      <div class="result" aria-live="polite">
+        <div class="pair">
+          <div class="big" id="model-num"></div>
+          <div class="cap" id="model-cap"></div>
+        </div>
+        <div class="pair">
+          <div class="big plain" id="random-num"></div>
+          <div class="cap" id="random-cap"></div>
+        </div>
+      </div>
+      <p id="share-help" class="help"></p>
+    </div>
+  </section>
+
+  <section id="curve" aria-labelledby="h-curve">
+    <h2 id="h-curve">How much of the ad's effect does each method find?</h2>
+    <p class="note" id="curve-note"></p>
+    <div class="legend" id="curve-legend"></div>
+    <div class="chart" id="curve-chart"></div>
+    <details class="as-table"><summary>Show this chart as a table</summary><div id="curve-table"></div></details>
+  </section>
+
+  <section id="money" aria-labelledby="h-money">
+    <h2 id="h-money">What is it worth?</h2>
+    <p class="note">Nothing in the data says what an extra <span class="noun-one"></span> is worth, so you set it. Say showing one ad costs 1 point. Slide to how many points one extra <span class="noun-one"></span> is worth to you, and the chart shows how much you gain for each share of the audience.</p>
+    <div class="control">
+      <label for="price">An extra <span class="noun-one"></span> is worth <output id="price-out" for="price"></output> points</label>
+      <input id="price" type="range" min="-100" max="100" step="1" value="0">
+      <p class="help" id="price-help"></p>
+    </div>
+    <div class="chart" id="money-chart"></div>
+    <p class="note" id="money-note"></p>
+    <details class="as-table"><summary>Show this chart as a table</summary><div id="money-table"></div></details>
+  </section>
+
+  <section id="tenths" aria-labelledby="h-tenths">
+    <h2 id="h-tenths">Does the ranking hold up on people the model never saw?</h2>
+    <p class="note">Take the test users, sort them with a method, and cut the list into ten equal groups. In each group, compare the people who could see the ad with those who could not. If the method works, the first groups show a big gap and the last groups show almost none.</p>
+    <div class="control inline">
+      <label for="method-pick">Method</label>
+      <select id="method-pick"></select>
+    </div>
+    <div class="chart" id="tenths-chart"></div>
+    <p class="note" id="tenths-note"></p>
+  </section>
+
+  <section id="table" aria-labelledby="h-table">
+    <h2 id="h-table">All methods side by side</h2>
+    <dl class="methods-plain" id="methods-plain"></dl>
+    <div class="scroll" id="methods-table" tabindex="0" role="region" aria-label="Table of all methods"></div>
+    <p class="note" id="methods-note"></p>
+  </section>
+
+  <section id="checks" aria-labelledby="h-checks">
+    <h2 id="h-checks">What was checked</h2>
+    <div id="checks-list"></div>
+    <div id="robust"></div>
+  </section>
+
+  <section id="limits" aria-labelledby="h-limits">
+    <h2 id="h-limits">What this does not tell you</h2>
+    <ul class="limits" id="limits-list"></ul>
+  </section>
+</main>
+
+<footer class="site-foot" id="credits"></footer>
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
