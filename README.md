@@ -84,7 +84,7 @@ The full run reads all 14 million users, so it is easiest as a button: **Actions
 
 ## Data, credit and licence
 
-The data is the **Criteo Uplift Modeling Dataset (v2.1)**, shared by Criteo AI Lab under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) licence. This repository does not contain a copy of it; the code downloads it from Criteo. The numbers published here are computed from it. This is a non-commercial portfolio and learning project.
+The data is the **Criteo Uplift Modeling Dataset (v2.1)**, shared by Criteo AI Lab under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) licence. This repository does not contain a copy of it; the code downloads it from Criteo's own copy on [Hugging Face](https://huggingface.co/datasets/criteo/criteo-uplift), because the download address on Criteo's page no longer works. The numbers published here are computed from it. This is a non-commercial portfolio and learning project.
 
 Source: https://ailab.criteo.com/?p=859
 

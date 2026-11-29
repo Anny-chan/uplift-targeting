@@ -27,6 +27,13 @@ biased, because the strength of the ad's effect differed between advertisers. Ve
 corrected one. The row count of the file (13,979,592) is checked on every run, so a different file
 cannot be used by accident.
 
+**Where the file comes from.** The download address on Criteo's page (`go.criteo.net`) no longer
+resolves, so the code fetches the same file from Criteo's own copy on Hugging Face
+(`huggingface.co/datasets/criteo/criteo-uplift`: same file name, about 297 MB compressed, 13,979,592
+rows, same columns, same licence) and keeps the old address as a fallback. Every run checks the row
+count and the columns, and the health checks compare the share of treated users and the average visit
+and purchase rates with what Criteo's page states, so a different file would be noticed.
+
 ## 2. Pre-registration: what was fixed before the first real run (29 Nov 2026)
 
 Everything below is also in [config.toml](../config.toml), and a test checks that the file and the
@@ -73,11 +80,12 @@ exist only to check that the pipeline works (download, read, run, write, publish
 not reported anywhere. If a check reveals a bug, I fix the bug and list it below. I do not change a
 setting because of what a sample run shows.
 
-**Changes after the first real run.** Empty until something is changed.
+**Changes after the first real run.** Only fixes to the plumbing are listed here. No setting has
+been changed.
 
 | Date | What changed | Why | Did it change a result? |
 |---|---|---|---|
-| | | | |
+| 29 Nov 2026 | The download fetches Criteo's copy of the file on Hugging Face first and keeps the address from Criteo's page as a fallback | The address on Criteo's page no longer resolves. The first 1-million-user pipeline check stopped there, before any model had run | No. No setting changed and no number had been produced |
 
 ## 3. "Could see the ad", not "saw the ad" (29 Nov 2026)
 

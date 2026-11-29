@@ -16,9 +16,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+# Where the file comes from. Criteo's page gives one address (go.criteo.net). On 29 Nov 2026 that
+# name no longer resolved from a GitHub runner, so the first address is Criteo's own copy on
+# Hugging Face: same file name, about 297 MB, same row count. The page's address stays as a
+# fallback in case it comes back. Either way the row count and columns are checked after reading.
+FILE_NAME = "criteo-research-uplift-v2.1.csv.gz"
+COPY_PAGE = "https://huggingface.co/datasets/criteo/criteo-uplift"
 URLS = (
-    "https://go.criteo.net/criteo-research-uplift-v2.1.csv.gz",
-    "http://go.criteo.net/criteo-research-uplift-v2.1.csv.gz",  # the address Criteo's page gives
+    f"{COPY_PAGE}/resolve/main/{FILE_NAME}",
+    f"https://go.criteo.net/{FILE_NAME}",
+    f"http://go.criteo.net/{FILE_NAME}",
 )
 SOURCE_PAGE = "https://ailab.criteo.com/?p=859"
 TREATMENT = "treatment"
@@ -90,10 +97,8 @@ def download(
             part.unlink(missing_ok=True)
             say(f"  failed: {e}")
     raise DownloadError(
-        "Could not download the data. Open "
-        + SOURCE_PAGE
-        + " to get the file by hand and save it as "
-        f"{dest}.\n" + "\n".join(problems)
+        f"Could not download the data. Open {SOURCE_PAGE} (or {COPY_PAGE}) to get the file by "
+        f"hand and save it as {dest}.\n" + "\n".join(problems)
     )
 
 

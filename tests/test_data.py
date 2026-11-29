@@ -132,6 +132,14 @@ def server(tmp_path, monkeypatch):
         def log_message(self, *args):
             pass
 
+        def do_GET(self):
+            if self.path.startswith("/redirect/"):  # like Hugging Face: "it is over there"
+                self.send_response(302)
+                self.send_header("Location", "/file.gz")
+                self.end_headers()
+                return
+            super().do_GET()
+
     handler = functools.partial(Quiet, directory=str(root))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -150,6 +158,20 @@ def test_download_tries_the_next_address_and_saves_the_file(server, tmp_path):
     assert any("failed" in m for m in messages)  # the first address was tried and reported
 
 
+def test_download_follows_a_redirect_like_the_one_hugging_face_sends(server, tmp_path):
+    base, root = server
+    dest = tmp_path / "out.gz"
+    data.download(dest, urls=(f"{base}/redirect/file.gz",), say=lambda m: None)
+    assert dest.read_bytes() == (root / "file.gz").read_bytes()
+
+
+def test_the_download_addresses_all_name_the_same_file():
+    assert data.FILE_NAME == "criteo-research-uplift-v2.1.csv.gz"
+    assert data.URLS[0].startswith("https://huggingface.co/datasets/criteo/")  # Criteo's own copy
+    assert all(u.endswith("/" + data.FILE_NAME) for u in data.URLS)
+    assert len(set(data.URLS)) == len(data.URLS)
+
+
 def test_download_does_nothing_when_the_file_is_already_there(server, tmp_path):
     base, _ = server
     dest = tmp_path / "out.gz"
@@ -161,7 +183,7 @@ def test_download_does_nothing_when_the_file_is_already_there(server, tmp_path):
 def test_download_failure_says_where_to_get_the_file_by_hand(server, tmp_path):
     base, _ = server
     dest = tmp_path / "out.gz"
-    with pytest.raises(DownloadError, match=r"ailab\.criteo\.com"):
+    with pytest.raises(DownloadError, match=r"ailab\.criteo\.com.*huggingface\.co"):
         data.download(dest, urls=(f"{base}/missing.gz",), say=lambda m: None)
     assert not dest.exists() and not dest.with_name("out.gz.part").exists()
 
